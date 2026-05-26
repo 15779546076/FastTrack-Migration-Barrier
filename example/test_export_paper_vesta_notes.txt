@@ -1,0 +1,20 @@
+VESTA paper-figure notes
+========================
+GRD file: test_export_paper.grd
+Grid: 24 x 24 x 24
+Displayed data range: -8.351030 to -0.015044 eV
+
+Recommended isosurface levels (enter one-by-one in VESTA):
+-7.107695
+-5.755224
+-5.027839
+-4.599541
+
+Recommended VESTA settings:
+1. Properties -> Isosurfaces -> New: add 4 surfaces using the levels above.
+2. Colors: lowest level red, then orange, yellow, cyan.
+3. Opacity: 20, 28, 36, 45 percent.
+4. Style: Mesh off, solid fill on.
+5. Objects -> Boundary: keep box lines thin or hide them for the final screenshot.
+6. Edit -> Edit Data -> Volumetric Data: disable any extra slice/section if visible.
+7. Use perspective view and rotate slightly away from the long axis.

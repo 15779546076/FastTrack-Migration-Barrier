@@ -1,0 +1,7 @@
+potential   nep.txt
+velocity    0.001
+ensemble    nve
+time_step   1.0
+dump_force  1
+dump_thermo 1
+run         1
