@@ -1,4 +1,6 @@
-# FastTrack
+# FastTrack-Migration-Barrier
+
+FastTrack-based workflow for ion migration barrier analysis with NEP integration, PES sampling, path optimization, and VESTA/HTML visualization.
 
 ## Introduction
 
@@ -9,7 +11,7 @@ surface (PES) sampling and interpolation, giving you:
 
 - **`min_barrier`**: the minimum migration barrier of a single ion,
   screened across all distinct hops emanating from it.
-- **`perc_barrier`**: the global *percolation bottleneck* barrier — the
+- **`perc_barrier`**: the global *percolation bottleneck* barrier - the
   smallest threshold such that the migrating species still forms a
   connected pathway across periodic images.
 - **`neb`**: a convenience NEB wrapper on top of the same MLFF.
@@ -37,7 +39,7 @@ pip install -e .
 
 ---
 
-## Step 1 — Configure your MLFF in `FastTrack/config.py`
+## Step 1 - Configure your MLFF in `FastTrack/config.py`
 
 **This step is mandatory.** FastTrack never hard-codes a backend; you decide
 which MLFF to use by editing `FastTrack/config.py`:
@@ -78,7 +80,7 @@ def Calculator():
 `Calculator()` must return **any** ASE-compatible calculator object. FastTrack
 will use `atoms.get_potential_energy()` on it wherever needed.
 
-### Optional — batched PES inference
+### Optional - batched PES inference
 
 The PES scan in `compute()` evaluates thousands of grid points per hop. If
 your MLFF supports batched energy inference, FastTrack can run it in large
@@ -186,11 +188,11 @@ script and crash the process pool.
 
 ---
 
-## Step 2 — Run FastTrack
+## Step 2 - Run FastTrack
 
 After `pip install`, the package exposes four top-level entry points.
 
-### 2.1 `min_barrier` — Single-ion minimum migration barrier
+### 2.1 `min_barrier` - Single-ion minimum migration barrier
 
 Pick one migrating ion, compute the barrier of every distinct hop around it,
 and return the minimum relaxed barrier.
@@ -225,7 +227,7 @@ path2/
   ...                          # one directory per distinct hop
 ```
 
-### 2.2 `perc_barrier` — Global percolation bottleneck
+### 2.2 `perc_barrier` - Global percolation bottleneck
 
 Compute the minimum barrier threshold at which the migrating species still
 percolates across periodic images. Useful for screening bulk ionic
@@ -251,7 +253,7 @@ The function returns the bottleneck barrier `thr` (eV), and prints the full
 ordered hop list with labels, fractional coordinates, per-hop barriers and
 periodic images.
 
-### 2.3 `neb` — MLFF-driven NEB
+### 2.3 `neb` - MLFF-driven NEB
 
 ```python
 from FastTrack import neb
@@ -262,7 +264,7 @@ neb("POSCAR_initial.vasp", "POSCAR_final.vasp", nimages=7, fmax=0.03)
 Produces `POSCAR_initial`, `POSCAR_final`, `A2B.traj`, `Trajectory.xsf`,
 `MEB.png`.
 
-### 2.4 `optimize_struc` — Cell + atom relaxation
+### 2.4 `optimize_struc` - Cell + atom relaxation
 
 ```python
 from FastTrack import optimize_struc
