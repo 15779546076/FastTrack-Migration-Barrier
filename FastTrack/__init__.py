@@ -142,7 +142,32 @@ def hw(input_file, atom_type, atom_env, dir_name, env_path,
         potential_draw(max_e + 0.1, min_energy, output_potential, output_path, out_html)
         out_path_cif = os.path.join(dir_name, "Path_for_VESTA.cif")
         export_local_path_to_cif(output_file_rm, output_path, out_cif=out_path_cif)
+        out_path_only_cif = os.path.join(dir_name, "Path_only_for_VESTA.cif")
+        export_local_path_only_to_cif(output_file_rm, output_path, out_cif=out_path_only_cif)
+        out_path_local_cif = os.path.join(dir_name, "Path_local_for_VESTA.cif")
+        export_local_box_path_to_cif(output_potential, output_path, out_cif=out_path_local_cif)
+        out_path_local_simple_cif = os.path.join(dir_name, "Path_local_simple_for_VESTA.cif")
+        export_local_box_path_to_cif(
+            output_potential,
+            output_path,
+            out_cif=out_path_local_simple_cif,
+            n_inserts=0,
+        )
+        out_path_local_pdb = os.path.join(dir_name, "Path_local_for_VESTA.pdb")
+        export_local_box_path_to_pdb(output_potential, output_path, out_pdb=out_path_local_pdb)
+        out_path_line_vesta = os.path.join(dir_name, "Path_line_for_VESTA.vesta")
+        export_local_box_path_to_vesta(
+            output_potential,
+            output_path,
+            out_html.replace('.html', '.grd'),
+            out_vesta=out_path_line_vesta,
+        )
         print(f"  - VESTA path overlay     : -> {out_path_cif}", flush=True)
+        print(f"  - VESTA path only        : -> {out_path_only_cif}", flush=True)
+        print(f"  - VESTA path local       : -> {out_path_local_cif}", flush=True)
+        print(f"  - VESTA path simple      : -> {out_path_local_simple_cif}", flush=True)
+        print(f"  - VESTA path local pdb   : -> {out_path_local_pdb}", flush=True)
+        print(f"  - VESTA path line scene  : -> {out_path_line_vesta}", flush=True)
         print(f"  - PES visualization      : -> {out_html}", flush=True)
 
     return max_e, max_e_op

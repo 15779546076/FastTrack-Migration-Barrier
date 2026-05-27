@@ -647,3 +647,381 @@ def export_local_path_to_cif(
 
     vis.to(out_cif)
     print(f"Saved local path CIF: {out_cif}")
+
+
+def export_local_path_only_to_cif(
+    structure_file: str,
+    path_csv: str,
+    out_cif: str = "path_only_for_vesta.cif",
+    node_specie: str = "He",
+    midpoint_specie: str = "H",
+    n_inserts: int = 2,
+):
+    """Export only the local migration path points as a standalone CIF."""
+    host = Structure.from_file(structure_file)
+    lattice = host.lattice
+    path_cart = np.loadtxt(path_csv, delimiter=",", skiprows=1)
+    if path_cart.ndim != 2 or path_cart.shape[1] != 3:
+        raise ValueError(f"Invalid path CSV format: {path_csv}")
+
+    inserted_cart = []
+    for idx, cart in enumerate(path_cart):
+        cart = np.asarray(cart, dtype=float)
+        inserted_cart.append((cart, node_specie))
+        if idx == len(path_cart) - 1 or n_inserts <= 0:
+            continue
+        nxt = np.asarray(path_cart[idx + 1], dtype=float)
+        for kk in range(1, n_inserts + 1):
+            t = kk / (n_inserts + 1)
+            interp = (1.0 - t) * cart + t * nxt
+            inserted_cart.append((interp, midpoint_specie))
+
+    path_only = Structure(
+        lattice,
+        species=[],
+        coords=[],
+        coords_are_cartesian=False,
+    )
+    for cart, specie in inserted_cart:
+        frac = lattice.get_fractional_coords(cart) % 1.0
+        path_only.append(specie, frac)
+
+    path_only.to(out_cif)
+    print(f"Saved path-only CIF: {out_cif}")
+
+
+def export_local_box_path_to_cif(
+    potential_csv: str,
+    path_csv: str,
+    out_cif: str = "path_local_for_vesta.cif",
+    node_specie: str = "He",
+    midpoint_specie: str = "H",
+    n_inserts: int = 2,
+):
+    """Export the local migration path in the same orthogonal box used by GRD.
+
+    The GRD file is written in a local orthogonal box spanning the PES sample
+    extents. This CIF uses the same box so the path overlays without being
+    folded back into the host crystal's periodic unit cell.
+    """
+    pes = pd.read_csv(potential_csv)
+    mins = pes[["x", "y", "z"]].min().to_numpy(dtype=float)
+    maxs = pes[["x", "y", "z"]].max().to_numpy(dtype=float)
+    lengths = maxs - mins
+    if np.any(lengths <= 0):
+        raise ValueError(f"Invalid local box extents from {potential_csv}")
+
+    path_cart = np.loadtxt(path_csv, delimiter=",", skiprows=1)
+    if path_cart.ndim != 2 or path_cart.shape[1] != 3:
+        raise ValueError(f"Invalid path CSV format: {path_csv}")
+
+    inserted = []
+    for idx, cart in enumerate(path_cart):
+        cart = np.asarray(cart, dtype=float)
+        inserted.append((cart, node_specie))
+        if idx == len(path_cart) - 1 or n_inserts <= 0:
+            continue
+        nxt = np.asarray(path_cart[idx + 1], dtype=float)
+        for kk in range(1, n_inserts + 1):
+            t = kk / (n_inserts + 1)
+            inserted.append(((1.0 - t) * cart + t * nxt, midpoint_specie))
+
+    lattice = np.diag(lengths)
+    local_path = Structure(
+        lattice,
+        species=[],
+        coords=[],
+        coords_are_cartesian=False,
+    )
+    for cart, specie in inserted:
+        frac = (np.asarray(cart, dtype=float) - mins) / lengths
+        local_path.append(specie, frac)
+
+    local_path.to(out_cif)
+    print(f"Saved local-box path CIF: {out_cif}")
+
+
+def export_local_box_path_to_pdb(
+    potential_csv: str,
+    path_csv: str,
+    out_pdb: str = "path_local_for_vesta.pdb",
+    atom_name: str = "C",
+    n_inserts: int = 2,
+):
+    """Export the local migration path as a PDB with explicit CONECT records."""
+    pes = pd.read_csv(potential_csv)
+    mins = pes[["x", "y", "z"]].min().to_numpy(dtype=float)
+    maxs = pes[["x", "y", "z"]].max().to_numpy(dtype=float)
+    lengths = maxs - mins
+    if np.any(lengths <= 0):
+        raise ValueError(f"Invalid local box extents from {potential_csv}")
+
+    path_cart = np.loadtxt(path_csv, delimiter=",", skiprows=1)
+    if path_cart.ndim != 2 or path_cart.shape[1] != 3:
+        raise ValueError(f"Invalid path CSV format: {path_csv}")
+
+    coords = []
+    for idx, cart in enumerate(path_cart):
+        cart = np.asarray(cart, dtype=float)
+        coords.append(cart)
+        if idx == len(path_cart) - 1 or n_inserts <= 0:
+            continue
+        nxt = np.asarray(path_cart[idx + 1], dtype=float)
+        for kk in range(1, n_inserts + 1):
+            t = kk / (n_inserts + 1)
+            coords.append((1.0 - t) * cart + t * nxt)
+
+    local_coords = [np.asarray(c, dtype=float) - mins for c in coords]
+    a_len, b_len, c_len = lengths.tolist()
+
+    with open(out_pdb, "w", newline="") as f:
+        f.write(
+            "CRYST1"
+            f"{a_len:9.3f}{b_len:9.3f}{c_len:9.3f}"
+            f"{90.0:7.2f}{90.0:7.2f}{90.0:7.2f} P 1           1\n"
+        )
+        for idx, cart in enumerate(local_coords, start=1):
+            x, y, z = cart.tolist()
+            f.write(
+                f"HETATM{idx:5d} {atom_name:<4s} PATH A{1:4d}    "
+                f"{x:8.3f}{y:8.3f}{z:8.3f}{1.00:6.2f}{0.00:6.2f}          {atom_name:>2s}\n"
+            )
+        for idx in range(1, len(local_coords)):
+            f.write(f"CONECT{idx:5d}{idx + 1:5d}\n")
+        for idx in range(2, len(local_coords) + 1):
+            f.write(f"CONECT{idx:5d}{idx - 1:5d}\n")
+        f.write("END\n")
+
+    print(f"Saved local-box path PDB: {out_pdb}")
+
+
+def export_local_box_path_to_vesta(
+    potential_csv: str,
+    path_csv: str,
+    grd_file: str,
+    out_vesta: str = "path_line_for_vesta.vesta",
+    atom_symbol: str = "C",
+    atom_radius: float = 0.075,
+    bond_radius: float = 0.045,
+    isosurface_levels=(80.0, 140.0, 220.0),
+):
+    """Write a VESTA scene with GRD isosurfaces and label-specific path bonds.
+
+    VESTA normally creates bonds from element-pair distance rules, which can
+    connect non-neighboring path points when the path bends back on itself.
+    This file uses SBOND entries with label matching so only consecutive path
+    sites are connected.
+    """
+    pes = pd.read_csv(potential_csv)
+    mins = pes[["x", "y", "z"]].min().to_numpy(dtype=float)
+    maxs = pes[["x", "y", "z"]].max().to_numpy(dtype=float)
+    lengths = maxs - mins
+    if np.any(lengths <= 0):
+        raise ValueError(f"Invalid local box extents from {potential_csv}")
+
+    path_cart = np.loadtxt(path_csv, delimiter=",", skiprows=1)
+    if path_cart.ndim != 2 or path_cart.shape[1] != 3:
+        raise ValueError(f"Invalid path CSV format: {path_csv}")
+
+    local_cart = path_cart - mins
+    frac = local_cart / lengths
+    labels = [f"P{i + 1:03d}" for i in range(len(frac))]
+
+    grd_name = os.path.basename(grd_file)
+    a_len, b_len, c_len = lengths.tolist()
+    lines = [
+        "#VESTA_FORMAT_VERSION 3.5.4",
+        "",
+        "CRYSTAL",
+        "",
+        "TITLE",
+        "FastTrack local migration path",
+        "",
+        "IMPORT_DENSITY 1",
+        f"+1.000000 {grd_name}",
+        "",
+        "GROUP",
+        "1 1 P 1",
+        "SYMOP",
+        "0 0 0 1 0 0 0 1 0 0 0 1 1",
+        " -1.0 -1.0 -1.0  0 0 0  0 0 0  0 0 0",
+        "TRANM 0",
+        "0 0 0 1 0 0 0 1 0 0 0 1 1",
+        "LTRANSL",
+        " -1",
+        " 0.000000  0.000000  0.000000  0.000000  0.000000  0.000000",
+        "LORIENT",
+        " -1   0   0   0   0",
+        " 1.000000  0.000000  0.000000  1.000000  0.000000  0.000000",
+        " 0.000000  0.000000  1.000000  0.000000  0.000000  1.000000",
+        "LMATRIX",
+        " 1.000000  0.000000  0.000000  0.000000",
+        " 0.000000  1.000000  0.000000  0.000000",
+        " 0.000000  0.000000  1.000000  0.000000",
+        " 0.000000  0.000000  0.000000  1.000000",
+        " 0.000000  0.000000  0.000000",
+        "PHASON",
+        " 1.000000  0.000000  0.000000",
+        " 0.000000  1.000000  0.000000",
+        " 0.000000  0.000000  1.000000",
+        "CELLP",
+        f"  {a_len:.6f}   {b_len:.6f}   {c_len:.6f}  90.000000  90.000000  90.000000",
+        "  0.000000   0.000000   0.000000   0.000000   0.000000   0.000000",
+        "STRUC",
+    ]
+    for idx, (label, xyz) in enumerate(zip(labels, frac), start=1):
+        x, y, z = xyz.tolist()
+        lines.append(
+            f"  {idx:<2d} {atom_symbol:<2s} {label:<4s} 1.000000 "
+            f"{x:.6f} {y:.6f} {z:.6f} 1 -"
+        )
+        lines.append("    0.000000   0.000000   0.000000  0.000000")
+    lines.extend(["  0 0 0 0 0 0 0", "THERI 0"])
+    for idx, label in enumerate(labels, start=1):
+        lines.append(f"  {idx:<2d} {label:<4s}  1.000000")
+    lines.extend(
+        [
+            "  0 0 0",
+            "SHAPE",
+            "  0       0       0       0   0.000000  0   192   192   192   192",
+            "BOUND",
+            "0 1 0 1 0 1",
+            "  0   0   0   0  0",
+            "QCORIG",
+            "        0         0         0",
+            "SBOND",
+        ]
+    )
+    for idx, (lab1, lab2, p1, p2) in enumerate(
+        zip(labels[:-1], labels[1:], local_cart[:-1], local_cart[1:]),
+        start=1,
+    ):
+        dist = float(np.linalg.norm(p2 - p1))
+        max_dist = max(dist + 0.01, 0.02)
+        lines.append(
+            f"  {idx:<2d} {lab1:<4s} {lab2:<4s} 0.000000 {max_dist:.6f} "
+            f"0  0  0  1  1 {bond_radius:.6f} 1.000000 20 70 220"
+        )
+    lines.extend(["  0 0 0 0", "SITET"])
+    for idx, label in enumerate(labels, start=1):
+        lines.append(
+            f"  {idx:<2d} {label:<4s} {atom_radius:.6f} "
+            "220 40 35 220 40 35  100  0"
+        )
+    lines.extend(
+        [
+            "  0 0 0 0 0 0",
+            "VECTR",
+            " 0 0 0 0 0",
+            "VECTT",
+            " 0 0 0 0 0",
+            "SPLAN",
+            "  0   0   0   0",
+            "LBLAT",
+            " -1",
+            "LBLSP",
+            " -1",
+            "DLATM",
+            " -1",
+            "DLBND",
+            " -1",
+            "DLPLY",
+            " -1",
+            "PLN2D",
+            "  0   0   0   0",
+            "ATOMT",
+        ]
+    )
+    for idx, label in enumerate(labels, start=1):
+        lines.append(
+            f"  {idx:<2d} {label:<4s} {atom_radius:.6f} "
+            "220 40 35 220 40 35 100"
+        )
+    lines.extend(
+        [
+            "  0 0 0 0 0 0",
+            "SCENE",
+            "-0.990932  0.103880 -0.085224  0.000000",
+            " 0.088851  0.982394  0.164339  0.000000",
+            " 0.100795  0.155277 -0.982715  0.000000",
+            " 0.000000  0.000000  0.000000  1.000000",
+            "  0.000   0.000",
+            "  0.000",
+            "  1.340",
+            "HBOND 0 2",
+            "",
+            "STYLE",
+            "DISPF 37753666",
+            "MODEL   0  1  0",
+            "SURFS   0  1  1",
+            "SECTS  32  0",
+            "FORMS   0  1",
+            "ATOMS   0  0  1",
+            "BONDS   1",
+            "POLYS   1",
+            "VECTS 1.000000",
+            "FORMP",
+            "  1  1.0   0   0   0",
+            "ATOMP",
+            " 24  24   0  50  2.0   0",
+            "BONDP",
+            f"  1  16  {bond_radius:.3f}  2.000 20 70 220",
+            "POLYP",
+            " 204 1  1.000 180 180 180",
+            "ISURF",
+        ]
+    )
+    colors = [(255, 255, 0, 20), (0, 170, 90, 65), (0, 80, 220, 140)]
+    for idx, level in enumerate(isosurface_levels, start=1):
+        r, g, b, alpha = colors[min(idx - 1, len(colors) - 1)]
+        lines.append(f"  {idx:<2d}   2         {level:g}   {r} {g} {b} {alpha} 255")
+    lines.extend(
+        [
+            "  0   0   0   0",
+            "TEX3P",
+            "  1  0.00000E+00  1.00000E+00",
+            "SECTP",
+            "  1 -5.00000E+02 -3.00000E+00  0.00000E+00  0.00000E+00  0.00000E+00  0.00000E+00",
+            "CONTR",
+            " 0.1 -1 1 1 10 -1 2 5",
+            " 2 1 2 1",
+            "   0   0   0",
+            "   0   0   0",
+            "   0   0   0",
+            "   0   0   0",
+            "HKLPP",
+            " 192 1  1.000 255   0 255",
+            "UCOLP",
+            "   0   1  1.000   0   0   0",
+            "COMPS 1",
+            "LABEL 1    12  1.000 0",
+            "PROJT 0  0.962",
+            "BKGRC",
+            " 255 255 255",
+            "DPTHQ 1 -0.5000  3.5000",
+            "ATOMM",
+            " 204 204 204 255",
+            "  25.600",
+            "BONDM",
+            " 255 255 255 255",
+            " 128.000",
+            "POLYM",
+            " 255 255 255 255",
+            " 128.000",
+            "SURFM",
+            "   0   0   0 255",
+            " 128.000",
+            "FORMM",
+            " 255 255 255 255",
+            " 128.000",
+            "HKLPM",
+            " 255 255 255 255",
+            " 128.000",
+            "",
+        ]
+    )
+
+    with open(out_vesta, "w", newline="\n") as f:
+        f.write("\n".join(lines))
+
+    print(f"Saved local-box VESTA scene: {out_vesta}")
